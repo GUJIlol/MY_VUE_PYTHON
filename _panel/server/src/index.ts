@@ -4,7 +4,7 @@ import path from 'node:path'
 import { BASE, BACKEND_PORT, EXPORTS_DIR, PANEL_DIR, PANEL_LOG, PORT, PROJECTS_DIR, TOKEN, WEB_DIR, ensureDirs } from './config.js'
 import { backendOwnerName, getProject, scanProjects } from './projects.js'
 import { streamLog } from './logs.js'
-import { restartProject, startProject, stopProject } from './runner.js'
+import { restartProject, startProject, stopProject, cleanAllVite } from './runner.js'
 import { createProject, previewProject } from './create.js'
 import { loadCreatePrefs } from './scaffold.js'
 import { exportProject, importArchive, listExports, exportsPathOf } from './archive.js'
@@ -197,6 +197,17 @@ app.post(
     if (!task) return res.status(409).json({ ok: false, message: '该项目正在执行其他操作' })
     const result = await task
     logLine(`RESTART ${name} → ${result.ok ? 'ok' : 'fail'}: ${result.message}`)
+    res.json(result)
+  })
+)
+
+// ✅ 新增清理缓存接口
+app.post(
+  '/api/clean-vite',
+  handle(async (req, res) => {
+    if (!checkToken(req, res)) return
+    const result = await cleanAllVite()
+    logLine(`CLEAN-VITE → ${result.ok ? 'ok' : 'fail'}: ${result.message}`)
     res.json(result)
   })
 )

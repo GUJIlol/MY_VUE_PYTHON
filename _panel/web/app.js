@@ -650,6 +650,87 @@ async function showExportsModal() {
   })
 }
 
+/* ---------- 清理 Vite 缓存（command-lock 脏锁 + 预构建缓存） ---------- */
+const CLEAN_ENDPOINT = '/api/clean-vite'
+
+$('#btnCleanVite').addEventListener('click', showCleanViteModal)
+
+function showCleanViteModal() {
+  openModal((box) => {
+    box.innerHTML = `
+      <h2>清理 Vite 缓存</h2>
+      <p class="sub">遍历 projects/ 下所有项目：先结束该目录正在跑的 vite 进程，再删除它的 frontend/node_modules/.vite。</p>
+      <ul class="tip-list">
+        <li>会删除：<code>frontend/node_modules/.vite</code>（预构建缓存 + vite:command-lock 脏锁记录）</li>
+        <li>不会动：源码、package.json 和 node_modules 里的依赖，<b>不需要重新 npm install</b></li>
+        <li>副作用：正在运行的前端会被停掉，清理完要在卡片上重新点「启动」</li>
+      </ul>
+      <div class="modal-actions">
+        <button class="ghost" id="mCancel">取消</button>
+        <button class="primary" id="mOk">开始清理</button>
+      </div>
+    `
+    $('#mCancel', box).onclick = closeModal
+    $('#mOk', box).onclick = () => {
+      closeModal()
+      runCleanVite()
+    }
+  })
+}
+
+/** 面板动作统一走 POST；早期接口是 GET，两种都兼容 */
+async function callCleanVite() {
+  try {
+    return await api(CLEAN_ENDPOINT, { method: 'POST', json: {} })
+  } catch (e) {
+    const msg = e.message || ''
+    if (/^(40[45])/.test(msg)) return await api(CLEAN_ENDPOINT)
+    throw e
+  }
+}
+
+async function runCleanVite() {
+  showLoading('正在清理全部项目的 Vite 缓存…')
+  try {
+    const r = await callCleanVite()
+    hideLoading()
+    showCleanResult(r)
+    afterChange()
+  } catch (e) {
+    hideLoading()
+    toast('清理失败：' + e.message, true)
+  }
+}
+
+function showCleanResult(r) {
+  const steps = Array.isArray(r.steps) ? r.steps : []
+  const lines = []
+  for (const s of steps) {
+    lines.push(`${s.ok ? '✓' : '✕'} ${s.title}`)
+    const out = s.output ? String(s.output).trim() : ''
+    if (out) for (const l of out.split('\n')) lines.push('   ' + l)
+    lines.push('')
+  }
+
+  openModal((box) => {
+    box.innerHTML = `
+      <h2>清理 Vite 缓存</h2>
+      <p class="sub">${r.ok ? '执行完成' : '执行未完全成功'}</p>
+      <div class="result-msg ${r.ok ? '' : 'bad'}">${esc(r.message || '')}</div>
+      <pre class="step-body clean-out">${esc(lines.join('\n').trim() || '（后端未返回步骤明细）')}</pre>
+      <div class="modal-actions">
+        <button class="ghost" id="mClose">关闭</button>
+        <button class="primary" id="mAgain">再清一次</button>
+      </div>
+    `
+    $('#mClose', box).onclick = closeModal
+    $('#mAgain', box).onclick = () => {
+      closeModal()
+      runCleanVite()
+    }
+  })
+}
+
 /* ---------- 导出 ---------- */
 async function doExport(name) {
   showLoading('正在打包 ' + name + ' …')

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { BACKEND_PORT } from './config.js'
 import { getProject, scanProjects, backendOwnerName, Project } from './projects.js'
@@ -14,6 +15,9 @@ import {
   stripAnsi,
   collectTree,
 } from './utils.js'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 
 export interface Step {
   title: string
@@ -325,5 +329,53 @@ export async function restartProject(name: string): Promise<ActionResult> {
       ...started.steps,
     ],
     project: getProject(name),
+  }
+}
+
+// ========== 一键清理全部 vite .vite 缓存 ==========
+const CLEAN_VITE_SCRIPT = path.join(__dirname, "../../clean-vite.sh")
+
+export async function cleanAllVite(): Promise<ActionResult> {
+  const steps: Step[] = []
+  if (!fs.existsSync(CLEAN_VITE_SCRIPT)) {
+    return {
+      ok: false,
+      message: "清理脚本不存在：" + CLEAN_VITE_SCRIPT,
+      steps: [{ title: "检查脚本文件", ok: false }]
+    }
+  }
+
+  const logFile = path.join(__dirname, "../../logs/clean-vite.log")
+  try {
+    const pid = spawnToLog(
+      CLEAN_VITE_SCRIPT,
+      [],
+      path.join(__dirname, "../.."),
+      logFile,
+      "panel: clean all vite .vite cache"
+    )
+    steps.push({
+      title: "执行清理脚本",
+      ok: true,
+      output: `进程 PID: ${pid}`
+    })
+  } catch (e: any) {
+    return {
+      ok: false,
+      message: "清理脚本启动失败：" + (e?.message ?? String(e)),
+      steps
+    }
+  }
+
+  steps.push({
+    title: "提示",
+    ok: true,
+    output: "脚本扫描所有项目 frontend，删除 .vite 缓存目录"
+  })
+
+  return {
+    ok: true,
+    message: "Vite 缓存清理任务已启动，请查看清理日志",
+    steps
   }
 }
